@@ -1,0 +1,923 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ayo Bercerita! - Game Interaktif Kelas</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Plus Jakarta Sans -->
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Confetti JS -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #312e81 100%);
+            color: #f8fafc;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+        .glass-card {
+            background: rgba(255, 255, 255, 0.07);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+        }
+        .btn-glow {
+            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .btn-glow:hover:not(:disabled) {
+            transform: translateY(-2px) scale(1.02);
+            box-shadow: 0 10px 25px -5px rgba(99, 102, 241, 0.5);
+        }
+        .btn-glow:active:not(:disabled) {
+            transform: translateY(0) scale(0.98);
+        }
+        .box-card {
+            transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        .box-card:hover:not(.box-used) {
+            transform: translateY(-4px) scale(1.06);
+            filter: brightness(1.15);
+            z-index: 10;
+        }
+        .box-used {
+            opacity: 0.25;
+            filter: grayscale(100%);
+            cursor: not-allowed;
+        }
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+        }
+        .animate-float {
+            animation: float 3.5s ease-in-out infinite;
+        }
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.5); }
+        ::-webkit-scrollbar-thumb { background: rgba(99, 102, 241, 0.6); border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(129, 140, 248, 0.9); }
+        .page-section { display: none; }
+        .page-section.active { display: flex; }
+        .wheel-pointer {
+            position: absolute;
+            top: -12px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 0;
+            height: 0;
+            border-left: 18px solid transparent;
+            border-right: 18px solid transparent;
+            border-top: 32px solid #f43f5e;
+            filter: drop-shadow(0 4px 6px rgba(0,0,0,0.5));
+            z-index: 20;
+        }
+    </style>
+</head>
+<body class="flex flex-col min-h-screen">
+
+    <!-- Top Navigation Bar (Persistent Controls at Top Left + Right Info) -->
+    <header class="w-full px-4 py-3 flex flex-wrap items-center justify-between gap-2 z-50 sticky top-0 bg-slate-950/50 backdrop-blur-md border-b border-white/10">
+        <!-- Sudut Atas Kiri: Suara, Layar Penuh, Ulang dari Awal -->
+        <div class="flex items-center gap-2 flex-wrap">
+            <button id="btnToggleSound" onclick="toggleSound()" class="flex items-center gap-2 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs sm:text-sm font-semibold border border-white/10 transition" title="Nyalakan/Matikan Suara">
+                <i id="iconSound" class="fa-solid fa-volume-high text-emerald-400"></i>
+                <span class="hidden sm:inline">Suara: <span id="textSound">ON</span></span>
+            </button>
+            <button onclick="toggleFullscreen()" class="flex items-center gap-2 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs sm:text-sm font-semibold border border-white/10 transition" title="Layar Penuh">
+                <i id="iconFullscreen" class="fa-solid fa-expand text-sky-400"></i>
+                <span class="hidden sm:inline">Layar Penuh</span>
+            </button>
+            <button onclick="confirmResetAll()" class="flex items-center gap-2 px-3 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/40 text-rose-200 text-xs sm:text-sm font-semibold border border-rose-500/30 transition" title="Ulang dari Awal">
+                <i class="fa-solid fa-rotate-left"></i>
+                <span class="hidden sm:inline">Ulang dari Awal</span>
+            </button>
+        </div>
+
+        <!-- Sudut Atas Kanan: Tombol Kelola Pertanyaan -->
+        <div class="flex items-center gap-2">
+            <button onclick="openQuestionManager()" class="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-semibold shadow-lg transition">
+                <i class="fa-solid fa-list-check"></i>
+                <span>Pertanyaan (<span id="qCountBadge">40</span>)</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="flex-1 flex flex-col items-center justify-center p-4 sm:p-6 w-full max-w-7xl mx-auto">
+
+        <!-- ================= PAGE 1: WELCOME / COVER ================= -->
+        <section id="page-home" class="page-section active flex-col items-center justify-center text-center w-full max-w-3xl py-10">
+            <div class="mb-6 inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 text-sm font-semibold">
+                <i class="fa-solid fa-sparkles text-amber-400"></i> Media Pembelajaran Interaktif • Kelas X SMA/SMK
+            </div>
+            <div class="animate-float mb-6">
+                <div class="w-24 h-24 sm:w-28 sm:h-28 mx-auto rounded-3xl bg-gradient-to-tr from-indigo-500 via-purple-500 to-pink-500 flex items-center justify-center shadow-2xl shadow-purple-500/40">
+                    <i class="fa-solid fa-microphone-lines text-4xl sm:text-5xl text-white"></i>
+                </div>
+            </div>
+            <h1 class="text-4xl sm:text-6xl font-extrabold tracking-tight mb-4 bg-gradient-to-r from-white via-indigo-200 to-pink-200 bg-clip-text text-transparent">
+                Ayo Bercerita!
+            </h1>
+            <p class="text-slate-300 text-base sm:text-lg mb-8 max-w-xl leading-relaxed">
+                Waktunya seru-seruan bareng teman sekelas! Putar roda keberuntungan, pilih kotak misteri, dan bagikan cerita paling seru versimu.
+            </p>
+            <button onclick="goToPage('page-setup')" class="btn-glow px-10 py-4 rounded-2xl bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 text-white text-lg sm:text-xl font-bold shadow-xl flex items-center gap-3">
+                <span>Mulai</span>
+                <i class="fa-solid fa-arrow-right"></i>
+            </button>
+        </section>
+
+        <!-- ================= PAGE 2: SETUP NAMA & RODA PREVIEW ================= -->
+        <section id="page-setup" class="page-section flex-col items-center w-full gap-6">
+            <div class="text-center mb-1">
+                <h2 class="text-2xl sm:text-3xl font-bold text-white">Daftar Peserta Bercerita</h2>
+                <p class="text-slate-300 text-sm">Masukkan nama murid (maksimal 40 orang), lalu klik <b>Siap Putar Roda</b>.</p>
+            </div>
+
+            <div class="w-full grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                <!-- Kolom Kiri: Roda Putar Preview -->
+                <div class="lg:col-span-7 glass-card rounded-3xl p-5 sm:p-6 flex flex-col items-center justify-center">
+                    <div class="relative w-full max-w-[380px] aspect-square flex items-center justify-center mb-6">
+                        <div class="wheel-pointer"></div>
+                        <canvas id="canvasSetupWheel" class="w-full h-full rounded-full shadow-2xl border-4 border-white/20"></canvas>
+                    </div>
+                    <button onclick="readyToSpin()" class="btn-glow w-full max-w-sm py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-bold text-lg shadow-lg flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-circle-play"></i>
+                        <span>Siap Putar Roda</span>
+                    </button>
+                </div>
+
+                <!-- Kolom Kanan: Input Nama Manual -->
+                <div class="lg:col-span-5 glass-card rounded-3xl p-5 sm:p-6 flex flex-col h-full">
+                    <div class="flex items-center justify-between mb-3">
+                        <h3 class="font-bold text-lg flex items-center gap-2">
+                            <i class="fa-solid fa-users text-indigo-400"></i>
+                            <span>Input Nama Murid</span>
+                        </h3>
+                        <span class="px-2.5 py-1 rounded-lg bg-indigo-500/20 text-indigo-200 text-xs font-bold">
+                            <span id="setupCount">0</span> / 40
+                        </span>
+                    </div>
+                    <p class="text-xs text-slate-400 mb-3">Tulis satu nama per baris. Kamu juga bisa paste langsung dari Excel/WhatsApp.</p>
+                    <textarea id="studentInput" rows="10" oninput="syncNamesFromTextarea()" class="w-full flex-1 rounded-2xl bg-slate-900/70 border border-white/15 p-3.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-none" placeholder="Contoh:&#10;Andi Pratama&#10;Budi Santoso&#10;Citra Lestari&#10;Dina Aulia"></textarea>
+                    <div class="mt-4 flex flex-wrap gap-2">
+                        <button onclick="loadSampleNames()" class="flex-1 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold transition">
+                            <i class="fa-solid fa-wand-magic-sparkles mr-1 text-amber-400"></i> Isi Contoh (10)
+                        </button>
+                        <button onclick="clearNames()" class="px-3 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 text-xs font-semibold transition">
+                            <i class="fa-solid fa-trash mr-1"></i> Kosongkan
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= PAGE 3: RODA PUTAR UNDIAN ================= -->
+        <section id="page-wheel" class="page-section flex-col items-center w-full gap-6">
+            <div class="w-full grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+                <!-- Roda Putar Utama -->
+                <div class="lg:col-span-8 glass-card rounded-3xl p-5 sm:p-8 flex flex-col items-center justify-center">
+                    <div class="relative w-full max-w-[440px] aspect-square flex items-center justify-center mb-6">
+                        <div class="wheel-pointer"></div>
+                        <canvas id="canvasMainWheel" class="w-full h-full rounded-full shadow-2xl border-4 border-white/20"></canvas>
+                        <!-- Center Cap -->
+                        <div class="absolute w-14 h-14 rounded-full bg-slate-900 border-4 border-indigo-400 shadow-xl flex items-center justify-center pointer-events-none">
+                            <i class="fa-solid fa-star text-amber-400 text-lg"></i>
+                        </div>
+                    </div>
+                    <button id="btnSpinWheel" onclick="spinWheel()" class="btn-glow px-10 py-4 rounded-2xl bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 text-white font-extrabold text-xl shadow-xl flex items-center gap-3">
+                        <i class="fa-solid fa-arrows-rotate"></i>
+                        <span>Putar Roda</span>
+                    </button>
+                </div>
+
+                <!-- Keterangan Samping: Jumlah Peserta Menunggu Giliran -->
+                <div class="lg:col-span-4 glass-card rounded-3xl p-6 flex flex-col gap-5 text-center lg:text-left">
+                    <div class="p-4 rounded-2xl bg-indigo-500/20 border border-indigo-400/30">
+                        <p class="text-xs uppercase tracking-wider text-indigo-200 font-semibold mb-1">Menunggu Giliran</p>
+                        <div class="flex items-baseline justify-center lg:justify-start gap-2">
+                            <span id="remainingCount" class="text-5xl font-extrabold text-white">0</span>
+                            <span class="text-indigo-200 font-semibold">Murid</span>
+                        </div>
+                    </div>
+                    <div class="p-4 rounded-2xl bg-white/5 border border-white/10">
+                        <p class="text-xs uppercase tracking-wider text-slate-400 font-semibold mb-2">Sudah Selesai Bercerita</p>
+                        <div class="flex items-baseline justify-center lg:justify-start gap-2">
+                            <span id="completedCount" class="text-3xl font-bold text-emerald-400">0</span>
+                            <span class="text-slate-400 text-sm">Murid</span>
+                        </div>
+                    </div>
+                    <div id="allDoneBanner" class="hidden p-4 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-sm font-semibold">
+                        <i class="fa-solid fa-trophy text-amber-400 mr-1"></i> Yeay! Semua murid sudah mendapat giliran bercerita!
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= PAGE 4: PILIH 40 KOTAK WARNA-WARNI ================= -->
+        <section id="page-boxes" class="page-section flex-col items-center w-full gap-6">
+            <div class="glass-card rounded-3xl px-6 py-4 text-center w-full max-w-3xl border-2 border-amber-400/40">
+                <p class="text-xs uppercase tracking-widest text-amber-300 font-bold mb-1">Giliran Terpilih 🎉</p>
+                <h2 id="selectedStudentName" class="text-3xl sm:text-4xl font-extrabold text-white">Nama Murid</h2>
+                <p class="text-sm text-slate-300 mt-1">Silakan pilih salah satu kotak bernomor di bawah ini!</p>
+            </div>
+
+            <!-- 40 Kotak Warna-Warni: 10 kolom x 4 baris di layar besar -->
+            <div id="boxesGrid" class="w-full max-w-5xl grid grid-cols-5 sm:grid-cols-8 md:grid-cols-10 gap-2.5 sm:gap-3">
+                <!-- Di-generate oleh JavaScript -->
+            </div>
+
+            <div class="mt-2 flex flex-wrap gap-3 justify-center">
+                <button onclick="skipTurn()" class="btn-glow px-6 py-3 rounded-2xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/40 text-amber-200 font-bold flex items-center gap-2">
+                    <i class="fa-solid fa-forward-step"></i>
+                    <span>Lewati Giliran (Tidak Hadir)</span>
+                </button>
+            </div>
+        </section>
+
+        <!-- ================= PAGE 5: HALAMAN CERITA & TIMER ================= -->
+        <section id="page-story" class="page-section flex-col items-center w-full max-w-4xl gap-5">
+            <!-- Header Nama -->
+            <div class="text-center">
+                <span class="inline-block px-3 py-1 rounded-full bg-pink-500/20 text-pink-300 text-xs font-bold mb-2">
+                    Kotak #<span id="storyBoxNumber">1</span>
+                </span>
+                <h2 class="text-3xl sm:text-4xl font-extrabold text-white">
+                    Cerita <span id="storyStudentName" class="bg-gradient-to-r from-amber-300 to-pink-300 bg-clip-text text-transparent">Nama</span>
+                </h2>
+            </div>
+
+            <!-- Kartu Pertanyaan -->
+            <div class="glass-card rounded-3xl p-6 sm:p-8 w-full text-center relative overflow-hidden">
+                <div class="absolute top-3 right-3">
+                    <button onclick="speakCurrentQuestion()" class="p-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-sky-300 transition" title="Bacakan Ulang Pertanyaan">
+                        <i class="fa-solid fa-volume-high"></i>
+                    </button>
+                </div>
+                <p class="text-xs uppercase tracking-widest text-indigo-300 font-bold mb-3">Pertanyaan Wajib Dijawab</p>
+                <p id="storyQuestionText" class="text-xl sm:text-2xl md:text-3xl font-bold text-white leading-snug">
+                    Pertanyaan akan muncul di sini...
+                </p>
+            </div>
+
+            <!-- Pilihan Waktu & Hitung Mundur -->
+            <div class="glass-card rounded-3xl p-6 w-full flex flex-col items-center gap-5">
+                <div class="flex flex-wrap justify-center gap-2">
+                    <button onclick="selectDuration(45)" id="dur45" class="dur-btn px-5 py-2 rounded-xl font-bold text-sm border border-white/15 bg-white/10 hover:bg-white/20 transition">45 Detik</button>
+                    <button onclick="selectDuration(60)" id="dur60" class="dur-btn px-5 py-2 rounded-xl font-bold text-sm border border-indigo-400 bg-indigo-600 text-white transition">60 Detik</button>
+                    <button onclick="selectDuration(90)" id="dur90" class="dur-btn px-5 py-2 rounded-xl font-bold text-sm border border-white/15 bg-white/10 hover:bg-white/20 transition">90 Detik</button>
+                </div>
+
+                <!-- Display Timer -->
+                <div class="relative flex items-center justify-center">
+                    <div id="timerDisplay" class="text-6xl sm:text-7xl font-black tracking-tight tabular-nums text-white drop-shadow-lg">
+                        01:00
+                    </div>
+                </div>
+
+                <!-- Kontrol Timer (Berubah saat waktu habis) -->
+                <div id="timerControlsRunning" class="flex flex-wrap justify-center gap-3 w-full">
+                    <button id="btnStartTimer" onclick="startTimer()" class="btn-glow px-6 py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-white font-bold flex items-center gap-2">
+                        <i class="fa-solid fa-play"></i> <span>Mulai Cerita</span>
+                    </button>
+                    <button onclick="resetTimer()" class="btn-glow px-6 py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-900 font-bold flex items-center gap-2">
+                        <i class="fa-solid fa-rotate-right"></i> <span>Ulangi Waktu</span>
+                    </button>
+                    <button onclick="stopTimer()" class="btn-glow px-6 py-3 rounded-2xl bg-rose-500 hover:bg-rose-400 text-white font-bold flex items-center gap-2">
+                        <i class="fa-solid fa-stop"></i> <span>Berhenti</span>
+                    </button>
+                </div>
+
+                <!-- Kontrol Saat Waktu Habis -->
+                <div id="timerControlsFinished" class="hidden flex-wrap justify-center gap-3 w-full">
+                    <button onclick="resetTimer()" class="btn-glow px-6 py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-900 font-bold flex items-center gap-2">
+                        <i class="fa-solid fa-rotate-right"></i> <span>Ulangi Waktu</span>
+                    </button>
+                    <button onclick="finishTurn()" class="btn-glow px-8 py-3 rounded-2xl bg-gradient-to-r from-indigo-500 to-purple-500 text-white font-bold flex items-center gap-2 shadow-lg">
+                        <i class="fa-solid fa-check-circle"></i> <span>Selesai</span>
+                    </button>
+                </div>
+
+                <!-- Ganti Pertanyaan -->
+                <div class="pt-2 border-t border-white/10 w-full flex flex-wrap justify-center gap-3">
+                    <button onclick="changeRandomQuestion()" class="px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-indigo-200 text-sm font-semibold flex items-center gap-2 transition">
+                        <i class="fa-solid fa-shuffle"></i> <span>Ganti Pertanyaan</span>
+                    </button>
+                    <button onclick="finishTurn()" class="px-5 py-2.5 rounded-xl bg-white/5 hover:bg-white/15 text-slate-300 text-sm font-semibold flex items-center gap-2 transition">
+                        <i class="fa-solid fa-arrow-left"></i> <span>Kembali ke Roda</span>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= PAGE 6: KELOLA PERTANYAAN ================= -->
+        <section id="page-questions" class="page-section flex-col items-center w-full max-w-5xl gap-5">
+            <div class="w-full flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-2xl sm:text-3xl font-bold text-white">Bank Pertanyaan</h2>
+                    <p class="text-slate-300 text-sm">Tambah, edit, atau hapus pertanyaan cerita untuk siswa SMA/SMK.</p>
+                </div>
+                <button onclick="closeQuestionManager()" class="px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold flex items-center gap-2 transition">
+                    <i class="fa-solid fa-arrow-left"></i> <span>Kembali</span>
+                </button>
+            </div>
+
+            <!-- Form Tambah Pertanyaan -->
+            <div class="glass-card rounded-3xl p-5 w-full flex flex-col sm:flex-row gap-3">
+                <input id="newQuestionInput" type="text" placeholder="Tulis pertanyaan baru yang seru dan santai di sini..." class="flex-1 rounded-2xl bg-slate-900/70 border border-white/15 px-4 py-3 text-sm text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <button onclick="addQuestion()" class="px-6 py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-white font-bold text-sm flex items-center justify-center gap-2 shrink-0">
+                    <i class="fa-solid fa-plus"></i> <span>Tambah</span>
+                </button>
+            </div>
+
+            <!-- List Pertanyaan -->
+            <div id="questionListContainer" class="glass-card rounded-3xl p-4 sm:p-5 w-full max-h-[60vh] overflow-y-auto flex flex-col gap-3">
+                <!-- Di-generate JS -->
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Custom Modal Message Box (Pengganti alert/confirm) -->
+    <div id="customModal" class="hidden fixed inset-0 z-[100] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="glass-card bg-slate-900 rounded-3xl p-6 max-w-sm w-full text-center border border-white/20 shadow-2xl">
+            <div id="modalIcon" class="w-14 h-14 mx-auto rounded-2xl bg-indigo-500/20 flex items-center justify-center text-2xl text-indigo-300 mb-4">
+                <i class="fa-solid fa-circle-info"></i>
+            </div>
+            <h3 id="modalTitle" class="text-xl font-bold text-white mb-2">Informasi</h3>
+            <p id="modalMessage" class="text-sm text-slate-300 mb-6"></p>
+            <div id="modalButtons" class="flex gap-3 justify-center"></div>
+        </div>
+    </div>
+
+    <script>
+        // ================= DEFAULT 40 PERTANYAAN SMA/SMK =================
+        const DEFAULT_QUESTIONS = [
+            // Libur Semester
+            "Ceritain momen paling random atau nggak terduga yang kamu alami selama libur semester kemarin!",
+            "Selama libur semester, kegiatan apa yang bikin kamu paling betah sampai lupa waktu?",
+            "Kalau libur semester kemarin bisa diulang 1 hari aja, momen mana yang pengin kamu ulang dan kenapa?",
+            "Selama liburan, kamu tim 'rebahan di rumah' atau tim 'main keluar terus'? Ceritain dong!",
+            "Ada nggak skill baru, hobi baru, atau tontonan seru yang baru kamu temuin pas libur kemarin?",
+            "Ceritain makanan atau minuman paling enak yang sempat kamu coba selama libur semester!",
+            // Pertemanan di Kelas
+            "Siapa teman di kelas yang menurutmu paling kocak atau sering bikin suasana kelas jadi rame? Ceritain alasannya!",
+            "Apa kesan pertama kamu waktu awal masuk kelas ini dibanding sekarang?",
+            "Ceritain satu momen paling seru bareng teman-teman sekelas yang masih sering kamu ingat!",
+            "Menurutmu, apa hal yang paling bikin nyaman punya teman-teman di kelas sekarang?",
+            "Kalau kelas kita mau bikin acara seru bareng-bareng, kamu bakal usulin kegiatan apa?",
+            "Pernah nggak sih salah paham sama teman terus akhirnya malah jadi makin akrab? Ceritain!",
+            // Kegiatan di Rumah
+            "Kegiatan rutin apa di rumah yang sebenarnya agak malas dilakuin, tapi tetap harus kamu kerjain?",
+            "Ceritain kebiasaan unik keluarga kamu di rumah yang mungkin nggak semua orang tau!",
+            "Kalau lagi di rumah sendirian, aktivitas apa yang paling sering kamu lakuin biar nggak gabut?",
+            "Tugas rumah apa yang paling kamu kuasai? (misal masak mie estetik, nyapu bersih, atau benerin Wi-Fi?)",
+            "Siapa orang di rumah yang paling sering ngajak ngobrol atau paling nyambung sama kamu?",
+            "Ceritain satu kejadian lucu yang pernah terjadi di rumah dan bikin satu rumah ketawa!",
+            // Kendala Belajar IPAS
+            "Topik atau materi IPAS apa yang menurutmu paling seru dan gampang nyambung ke kehidupan sehari-hari?",
+            "Bagian mana dari pelajaran IPAS yang paling sering bikin kamu mikir keras atau agak bingung? Ceritain!",
+            "Kalau kamu boleh request cara belajar IPAS biar makin asyik, kamu pengin belajar pakai metode apa?",
+            "Ceritain pengalaman seru waktu praktikum atau ngerjain proyek kelompok IPAS!",
+            "Menurutmu, tips apa yang cocok biar nggak gampang ngantuk pas lagi bahas materi hitung-hitungan atau teori?",
+            "Saat nemu soal IPAS yang susah, biasanya langkah pertama apa yang kamu lakuin?",
+            // Hal Paling Disukai / Tidak Disukai
+            "Apa satu hal kecil yang bisa langsung naikin mood kamu dalam sekejap?",
+            "Hal apa yang paling kamu nggak suka terjadi di pagi hari sebelum berangkat sekolah?",
+            "Kalau kamu dikasih uang 100 ribu dan harus dihabisin hari ini buat jajan, kamu bakal beli apa aja?",
+            "Genre musik, film, atau konten medsos apa yang paling sering muncul di FYP/beranda kamu?",
+            "Kebiasaan apa dari orang lain yang diam-diam paling bikin kamu gemes atau nggak nyaman?",
+            "Apa cita-cita atau impian yang lagi pengin banget kamu wujudin dalam 2-3 tahun ke depan?",
+            "Lebih suka cuaca hujan adem atau panas cerah? Ceritain alasan paling jujur kamu!",
+            "Kalau boleh punya satu kekuatan super buat dipakai sehari-hari di sekolah, kamu mau kekuatan apa?",
+            // Hal Berkaitan dengan Sekolah
+            "Sudut atau tempat mana di sekolah ini yang paling jadi favorit kamu buat nongkrong atau istirahat?",
+            "Menu andalan kamu di kantin sekolah apa? Kenapa wajib banget dicoba?",
+            "Ceritain satu pengalaman paling berkesan selama kamu sekolah di sini sejauh ini!",
+            "Apa perbedaan paling kerasa antara jadi anak SMP dulu sama sekarang di SMA/SMK?",
+            "Kalau kamu jadi ketua OSIS selama sehari, satu aturan seru apa yang pengin kamu buat?",
+            "Ekskul apa yang paling pengin kamu ikuti atau udah kamu ikuti di sekolah? Ceritain serunya!",
+            "Apa pesan singkat atau harapan kamu buat diri sendiri dan kelas kita di semester ini?",
+            "Ceritain momen paling bikin panik di sekolah yang ternyata berakhir dengan ketawa lega!"
+        ];
+
+        // ================= STATE APLIKASI =================
+        let allStudents = [];       // Semua nama yang diinput
+        let remainingStudents = []; // Nama yang belum terpilih
+        let completedStudents = []; // Nama yang sudah selesai
+        let questions = [...DEFAULT_QUESTIONS];
+        let usedBoxes = new Set();  // Nomor kotak (1-40) yang sudah dipilih
+        let currentStudent = "";
+        let currentQuestion = "";
+        let currentBoxNumber = 1;
+        let lastActivePage = "page-home";
+
+        let soundEnabled = true;
+        let selectedDuration = 60;
+        let timeLeft = 60;
+        let timerInterval = null;
+        let isSpinning = false;
+        let currentAngle = 0;
+
+        // Warna-warni ceria untuk roda dan 40 kotak
+        const PALETTE = [
+            "#f43f5e", "#ec4899", "#d946ef", "#a855f7", "#8b5cf6",
+            "#6366f1", "#3b82f6", "#0ea5e9", "#06b6d4", "#14b8a6",
+            "#10b981", "#22c55e", "#84cc16", "#eab308", "#f59e0b", "#f97316"
+        ];
+
+        // ================= WEB AUDIO API (EFEK SUARA TANPA URL) =================
+        let audioCtx = null;
+        function getAudioCtx() {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            return audioCtx;
+        }
+        function playTone(freq, type = 'sine', duration = 0.12, vol = 0.15) {
+            if (!soundEnabled) return;
+            try {
+                const ctx = getAudioCtx();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, ctx.currentTime);
+                gain.gain.setValueAtTime(vol, ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start();
+                osc.stop(ctx.currentTime + duration);
+            } catch (e) {}
+        }
+        function playTick() { playTone(650 + Math.random() * 150, 'triangle', 0.04, 0.08); }
+        function playWinSound() {
+            if (!soundEnabled) return;
+            [523.25, 659.25, 783.99, 1046.50].forEach((f, i) => {
+                setTimeout(() => playTone(f, 'sine', 0.25, 0.18), i * 110);
+            });
+        }
+        function playClickSound() { playTone(500, 'sine', 0.07, 0.1); }
+        function playAlarmSound() {
+            if (!soundEnabled) return;
+            for (let i = 0; i < 4; i++) {
+                setTimeout(() => playTone(880, 'square', 0.18, 0.12), i * 250);
+            }
+        }
+
+        // ================= NARASI SUARA (SPEECH SYNTHESIS) =================
+        function speakText(text) {
+            if (!soundEnabled || !('speechSynthesis' in window)) return;
+            window.speechSynthesis.cancel();
+            const utter = new SpeechSynthesisUtterance(text);
+            utter.lang = 'id-ID';
+            utter.rate = 0.95;
+            utter.pitch = 1.05;
+            window.speechSynthesis.speak(utter);
+        }
+        function speakCurrentQuestion() {
+            speakText(currentQuestion);
+        }
+
+        // ================= MODAL HELPER =================
+        function showModal(title, message, buttons = [{ text: 'OK', class: 'bg-indigo-600 text-white', action: closeModal }]) {
+            document.getElementById('modalTitle').innerText = title;
+            document.getElementById('modalMessage').innerText = message;
+            const btnWrap = document.getElementById('modalButtons');
+            btnWrap.innerHTML = '';
+            buttons.forEach(b => {
+                const el = document.createElement('button');
+                el.className = `px-5 py-2.5 rounded-xl font-bold text-sm transition ${b.class}`;
+                el.innerText = b.text;
+                el.onclick = () => { playClickSound(); b.action(); };
+                btnWrap.appendChild(el);
+            });
+            document.getElementById('customModal').classList.remove('hidden');
+        }
+        function closeModal() {
+            document.getElementById('customModal').classList.add('hidden');
+        }
+
+        // ================= NAVIGASI HALAMAN =================
+        function goToPage(pageId) {
+            playClickSound();
+            if (window.speechSynthesis) window.speechSynthesis.cancel();
+            const activeEl = document.querySelector('.page-section.active');
+            if (activeEl && activeEl.id !== 'page-questions') {
+                lastActivePage = activeEl.id;
+            }
+            document.querySelectorAll('.page-section').forEach(sec => sec.classList.remove('active'));
+            document.getElementById(pageId).classList.add('active');
+
+            if (pageId === 'page-setup') {
+                drawWheel('canvasSetupWheel', allStudents.length ? allStudents : ['Isi Nama', 'Di Samping', 'Maks 40', 'Murid'], 0);
+            } else if (pageId === 'page-wheel') {
+                updateWheelCounters();
+                drawWheel('canvasMainWheel', remainingStudents, currentAngle);
+            } else if (pageId === 'page-boxes') {
+                renderBoxes();
+            }
+        }
+
+        // ================= KONTROL ATAS (SUARA, FULLSCREEN, RESET) =================
+        function toggleSound() {
+            soundEnabled = !soundEnabled;
+            const icon = document.getElementById('iconSound');
+            const txt = document.getElementById('textSound');
+            if (soundEnabled) {
+                icon.className = 'fa-solid fa-volume-high text-emerald-400';
+                txt.innerText = 'ON';
+                playClickSound();
+            } else {
+                icon.className = 'fa-solid fa-volume-xmark text-rose-400';
+                txt.innerText = 'OFF';
+                if (window.speechSynthesis) window.speechSynthesis.cancel();
+            }
+        }
+
+        function toggleFullscreen() {
+            playClickSound();
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen().catch(() => {});
+                document.getElementById('iconFullscreen').className = 'fa-solid fa-compress text-sky-400';
+            } else {
+                document.exitFullscreen().catch(() => {});
+                document.getElementById('iconFullscreen').className = 'fa-solid fa-expand text-sky-400';
+            }
+        }
+
+        function confirmResetAll() {
+            showModal(
+                'Ulang dari Awal?',
+                'Semua nama peserta, giliran yang sudah selesai, dan kotak yang terbuka akan direset ke awal.',
+                [
+                    { text: 'Batal', class: 'bg-white/10 text-white hover:bg-white/20', action: closeModal },
+                    { text: 'Ya, Ulang', class: 'bg-rose-600 text-white hover:bg-rose-500', action: () => {
+                        closeModal();
+                        clearInterval(timerInterval);
+                        allStudents = [];
+                        remainingStudents = [];
+                        completedStudents = [];
+                        usedBoxes.clear();
+                        document.getElementById('studentInput').value = '';
+                        document.getElementById('setupCount').innerText = '0';
+                        goToPage('page-home');
+                    }}
+                ]
+            );
+        }
+
+        // ================= SETUP NAMA MURID =================
+        function syncNamesFromTextarea() {
+            const raw = document.getElementById('studentInput').value;
+            let list = raw.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+            if (list.length > 40) list = list.slice(0, 40);
+            allStudents = list;
+            document.getElementById('setupCount').innerText = allStudents.length;
+            drawWheel('canvasSetupWheel', allStudents.length ? allStudents : ['Isi Nama', 'Di Samping', 'Maks 40', 'Murid'], 0);
+        }
+
+        function loadSampleNames() {
+            playClickSound();
+            const samples = ['Andi Pratama', 'Bunga Citra', 'Dimas Aditya', 'Eka Putri', 'Fajar Nugroho', 'Gita Sari', 'Hendra Wijaya', 'Intan Permata', 'Joko Susilo', 'Kezia Amelia'];
+            document.getElementById('studentInput').value = samples.join('\n');
+            syncNamesFromTextarea();
+        }
+
+        function clearNames() {
+            playClickSound();
+            document.getElementById('studentInput').value = '';
+            syncNamesFromTextarea();
+        }
+
+        function readyToSpin() {
+            if (allStudents.length === 0) {
+                showModal('Nama Belum Diisi', 'Silakan masukkan minimal 1 nama murid pada kolom di samping roda putar terlebih dahulu.');
+                return;
+            }
+            remainingStudents = [...allStudents];
+            completedStudents = [];
+            usedBoxes.clear();
+            currentAngle = 0;
+            goToPage('page-wheel');
+        }
+
+        // ================= MENGGAMBAR & MEMUTAR RODA (CANVAS) =================
+        function drawWheel(canvasId, items, angle) {
+            const canvas = document.getElementById(canvasId);
+            if (!canvas) return;
+            const size = 500;
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            const cx = size / 2;
+            const cy = size / 2;
+            const radius = size / 2 - 6;
+
+            ctx.clearRect(0, 0, size, size);
+
+            if (!items || items.length === 0) {
+                ctx.beginPath();
+                ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+                ctx.fillStyle = '#1e293b';
+                ctx.fill();
+                ctx.fillStyle = '#94a3b8';
+                ctx.font = 'bold 22px Plus Jakarta Sans';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('Semua Sudah Terpilih!', cx, cy);
+                return;
+            }
+
+            const arc = (Math.PI * 2) / items.length;
+            items.forEach((name, i) => {
+                const start = angle + i * arc;
+                const end = start + arc;
+
+                ctx.beginPath();
+                ctx.moveTo(cx, cy);
+                ctx.arc(cx, cy, radius, start, end);
+                ctx.closePath();
+                ctx.fillStyle = PALETTE[i % PALETTE.length];
+                ctx.fill();
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+                ctx.stroke();
+
+                // Draw text
+                ctx.save();
+                ctx.translate(cx, cy);
+                ctx.rotate(start + arc / 2);
+                ctx.textAlign = 'right';
+                ctx.fillStyle = '#ffffff';
+                const fontSize = items.length > 25 ? 12 : items.length > 15 ? 15 : 18;
+                ctx.font = `700 ${fontSize}px Plus Jakarta Sans`;
+                ctx.shadowColor = 'rgba(0,0,0,0.6)';
+                ctx.shadowBlur = 4;
+                const label = name.length > 14 ? name.substring(0, 12) + '..' : name;
+                ctx.fillText(label, radius - 18, 5);
+                ctx.restore();
+            });
+        }
+
+        function updateWheelCounters() {
+            document.getElementById('remainingCount').innerText = remainingStudents.length;
+            document.getElementById('completedCount').innerText = completedStudents.length;
+            const banner = document.getElementById('allDoneBanner');
+            const btn = document.getElementById('btnSpinWheel');
+            if (remainingStudents.length === 0) {
+                banner.classList.remove('hidden');
+                btn.disabled = true;
+                btn.classList.add('opacity-50', 'cursor-not-allowed');
+            } else {
+                banner.classList.add('hidden');
+                btn.disabled = false;
+                btn.classList.remove('opacity-50', 'cursor-not-allowed');
+            }
+        }
+
+        function spinWheel() {
+            if (isSpinning || remainingStudents.length === 0) return;
+            isSpinning = true;
+            const btn = document.getElementById('btnSpinWheel');
+            btn.disabled = true;
+
+            const extraSpins = 6 + Math.random() * 4;
+            const targetAngle = currentAngle + extraSpins * Math.PI * 2;
+            const duration = 4200;
+            const startTime = performance.now();
+            const startAngle = currentAngle;
+            let lastTickIndex = -1;
+
+            function animate(now) {
+                const elapsed = now - startTime;
+                const progress = Math.min(elapsed / duration, 1);
+                // Ease out cubic
+                const ease = 1 - Math.pow(1 - progress, 3);
+                currentAngle = startAngle + (targetAngle - startAngle) * ease;
+                drawWheel('canvasMainWheel', remainingStudents, currentAngle);
+
+                const arc = (Math.PI * 2) / remainingStudents.length;
+                const pointerAngle = (Math.PI * 1.5 - (currentAngle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+                const idx = Math.floor(pointerAngle / arc) % remainingStudents.length;
+                if (idx !== lastTickIndex) {
+                    playTick();
+                    lastTickIndex = idx;
+                }
+
+                if (progress < 1) {
+                    requestAnimationFrame(animate);
+                } else {
+                    isSpinning = false;
+                    btn.disabled = false;
+                    currentStudent = remainingStudents[idx];
+                    playWinSound();
+                    confetti({ particleCount: 70, spread: 70, origin: { y: 0.6 } });
+                    speakText(`Selamat kepada ${currentStudent}, silakan pilih salah satu kotak bernomor.`);
+                    setTimeout(() => {
+                        document.getElementById('selectedStudentName').innerText = currentStudent;
+                        goToPage('page-boxes');
+                    }, 900);
+                }
+            }
+            requestAnimationFrame(animate);
+        }
+
+        function skipTurn() {
+            playClickSound();
+            goToPage('page-wheel');
+        }
+
+        // ================= 40 KOTAK WARNA-WARNI =================
+        function renderBoxes() {
+            const grid = document.getElementById('boxesGrid');
+            grid.innerHTML = '';
+            for (let i = 1; i <= 40; i++) {
+                const isUsed = usedBoxes.has(i);
+                const btn = document.createElement('button');
+                btn.style.backgroundColor = PALETTE[(i - 1) % PALETTE.length];
+                btn.className = `box-card aspect-square rounded-2xl flex items-center justify-center text-white font-extrabold text-xl sm:text-2xl shadow-lg border border-white/25 ${isUsed ? 'box-used' : ''}`;
+                btn.innerText = i;
+                btn.disabled = isUsed;
+                if (!isUsed) {
+                    btn.onclick = () => selectBox(i);
+                }
+                grid.appendChild(btn);
+            }
+        }
+
+        function selectBox(boxNum) {
+            playClickSound();
+            currentBoxNumber = boxNum;
+            usedBoxes.add(boxNum);
+            document.getElementById('storyBoxNumber').innerText = boxNum;
+            document.getElementById('storyStudentName').innerText = currentStudent;
+
+            pickRandomQuestion();
+            selectDuration(60);
+            goToPage('page-story');
+            setTimeout(() => speakCurrentQuestion(), 500);
+        }
+
+        function pickRandomQuestion() {
+            if (questions.length === 0) {
+                currentQuestion = "Ceritakan pengalaman paling seru kamu minggu ini!";
+            } else {
+                const idx = Math.floor(Math.random() * questions.length);
+                currentQuestion = questions[idx];
+            }
+            document.getElementById('storyQuestionText').innerText = currentQuestion;
+        }
+
+        function changeRandomQuestion() {
+            playClickSound();
+            pickRandomQuestion();
+            speakCurrentQuestion();
+        }
+
+        // ================= TIMER BERCERITA =================
+        function formatTime(sec) {
+            const m = Math.floor(sec / 60).toString().padStart(2, '0');
+            const s = (sec % 60).toString().padStart(2, '0');
+            return `${m}:${s}`;
+        }
+
+        function selectDuration(sec) {
+            clearInterval(timerInterval);
+            timerInterval = null;
+            selectedDuration = sec;
+            timeLeft = sec;
+            document.getElementById('timerDisplay').innerText = formatTime(timeLeft);
+            document.getElementById('timerDisplay').className = 'text-6xl sm:text-7xl font-black tracking-tight tabular-nums text-white drop-shadow-lg';
+
+            document.querySelectorAll('.dur-btn').forEach(b => {
+                b.className = 'dur-btn px-5 py-2 rounded-xl font-bold text-sm border border-white/15 bg-white/10 hover:bg-white/20 transition';
+            });
+            const activeBtn = document.getElementById(`dur${sec}`);
+            if (activeBtn) {
+                activeBtn.className = 'dur-btn px-5 py-2 rounded-xl font-bold text-sm border border-indigo-400 bg-indigo-600 text-white transition';
+            }
+            document.getElementById('timerControlsRunning').classList.remove('hidden');
+            document.getElementById('timerControlsFinished').classList.add('hidden');
+            document.getElementById('btnStartTimer').disabled = false;
+        }
+
+        function startTimer() {
+            if (timerInterval) return;
+            playClickSound();
+            document.getElementById('btnStartTimer').disabled = true;
+            timerInterval = setInterval(() => {
+                timeLeft--;
+                document.getElementById('timerDisplay').innerText = formatTime(timeLeft);
+                if (timeLeft <= 5 && timeLeft > 0) {
+                    playTick();
+                    document.getElementById('timerDisplay').classList.add('text-rose-400');
+                }
+                if (timeLeft <= 0) {
+                    clearInterval(timerInterval);
+                    timerInterval = null;
+                    playAlarmSound();
+                    document.getElementById('timerDisplay').innerText = '00:00';
+                    document.getElementById('timerControlsRunning').classList.add('hidden');
+                    document.getElementById('timerControlsFinished').classList.remove('hidden');
+                    speakText('Waktu habis! Terima kasih atas ceritanya.');
+                }
+            }, 1000);
+        }
+
+        function resetTimer() {
+            playClickSound();
+            selectDuration(selectedDuration);
+        }
+
+        function stopTimer() {
+            playClickSound();
+            clearInterval(timerInterval);
+            timerInterval = null;
+            document.getElementById('timerControlsRunning').classList.add('hidden');
+            document.getElementById('timerControlsFinished').classList.remove('hidden');
+        }
+
+        function finishTurn() {
+            playClickSound();
+            clearInterval(timerInterval);
+            timerInterval = null;
+            // Hapus nama dari waiting list dan pindahkan ke selesai
+            const idx = remainingStudents.indexOf(currentStudent);
+            if (idx > -1) {
+                remainingStudents.splice(idx, 1);
+                completedStudents.push(currentStudent);
+            }
+            goToPage('page-wheel');
+        }
+
+        // ================= KELOLA PERTANYAAN =================
+        function openQuestionManager() {
+            renderQuestionList();
+            goToPage('page-questions');
+        }
+
+        function closeQuestionManager() {
+            goToPage(lastActivePage || 'page-home');
+        }
+
+        function updateQuestionBadge() {
+            document.getElementById('qCountBadge').innerText = questions.length;
+        }
+
+        function renderQuestionList() {
+            updateQuestionBadge();
+            const container = document.getElementById('questionListContainer');
+            container.innerHTML = '';
+            questions.forEach((q, idx) => {
+                const row = document.createElement('div');
+                row.className = 'flex flex-col sm:flex-row sm:items-center gap-2 p-3.5 rounded-2xl bg-slate-900/60 border border-white/10';
+                row.innerHTML = `
+                    <span class="w-7 h-7 rounded-lg bg-indigo-500/30 text-indigo-200 text-xs font-bold flex items-center justify-center shrink-0">${idx + 1}</span>
+                    <input type="text" value="${q.replace(/"/g, '&quot;')}" onchange="editQuestion(${idx}, this.value)" class="flex-1 bg-transparent text-sm text-white focus:outline-none focus:bg-slate-800 px-2 py-1 rounded-lg">
+                    <button onclick="deleteQuestion(${idx})" class="self-end sm:self-center px-3 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/40 text-rose-300 text-xs font-bold transition" title="Hapus">
+                        <i class="fa-solid fa-trash"></i>
+                    </button>
+                `;
+                container.appendChild(row);
+            });
+        }
+
+        function addQuestion() {
+            const input = document.getElementById('newQuestionInput');
+            const val = input.value.trim();
+            if (!val) return;
+            playClickSound();
+            questions.unshift(val);
+            input.value = '';
+            renderQuestionList();
+        }
+
+        function editQuestion(idx, val) {
+            const trimmed = val.trim();
+            if (trimmed) questions[idx] = trimmed;
+        }
+
+        function deleteQuestion(idx) {
+            if (questions.length <= 1) {
+                showModal('Tidak Bisa Hapus', 'Minimal harus ada 1 pertanyaan tersisa.');
+                return;
+            }
+            playClickSound();
+            questions.splice(idx, 1);
+            renderQuestionList();
+        }
+
+        // Init
+        window.onload = function () {
+            updateQuestionBadge();
+            drawWheel('canvasSetupWheel', ['Isi Nama', 'Di Samping', 'Maks 40', 'Murid'], 0);
+        };
+    </script>
+</body>
+</html>
